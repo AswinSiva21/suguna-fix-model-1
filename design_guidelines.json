@@ -1,0 +1,100 @@
+{
+  "theme": "light",
+  "archetype": "4 (Swiss & High-Contrast) optimized for Mobile App Utility",
+  "design_philosophy": "Clean, function-first, mobile-optimized design. Deeply inspired by Urban Company's hyper-efficient booking flows. Heavy use of card-based layouts, intuitive bottom navigation, and high-contrast typography to ensure extreme clarity on low-end mobile devices.",
+  "colors": {
+    "primary": "#2563EB",
+    "primary_hover": "#1D4ED8",
+    "background": "#F8FAFC",
+    "surface": "#FFFFFF",
+    "text_primary": "#0F172A",
+    "text_secondary": "#64748B",
+    "border": "#E2E8F0",
+    "success": "#10B981",
+    "warning": "#F59E0B",
+    "error": "#EF4444"
+  },
+  "typography": {
+    "heading_font": "Manrope, sans-serif",
+    "body_font": "DM Sans, sans-serif",
+    "h1": "text-2xl sm:text-3xl font-bold tracking-tight text-slate-900",
+    "h2": "text-xl sm:text-2xl font-bold tracking-tight text-slate-900",
+    "h3": "text-lg font-semibold text-slate-900",
+    "body": "text-base text-slate-600",
+    "small": "text-sm text-slate-500",
+    "button": "text-base font-semibold tracking-wide"
+  },
+  "layout": {
+    "container": "max-w-md mx-auto min-h-screen bg-slate-50 relative pb-20 shadow-xl",
+    "admin_container": "max-w-7xl mx-auto min-h-screen bg-slate-50",
+    "section_gap": "gap-6",
+    "padding_x": "px-4",
+    "card": "bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden",
+    "bottom_nav": "fixed bottom-0 w-full max-w-md bg-white border-t border-slate-200 flex justify-around items-center h-16 z-50 pb-safe",
+    "border_radius": {
+      "large": "rounded-2xl",
+      "medium": "rounded-xl",
+      "small": "rounded-lg"
+    }
+  },
+  "components": {
+    "button": {
+      "primary": "w-full bg-blue-600 hover:bg-blue-700 text-white rounded-xl py-3.5 px-4 transition-colors font-semibold flex items-center justify-center gap-2",
+      "secondary": "w-full bg-slate-100 hover:bg-slate-200 text-slate-900 rounded-xl py-3.5 px-4 transition-colors font-semibold flex items-center justify-center gap-2",
+      "outline": "w-full border-2 border-slate-200 hover:border-slate-300 text-slate-900 rounded-xl py-3.5 px-4 transition-colors font-semibold flex items-center justify-center gap-2"
+    },
+    "input": "w-full bg-white border border-slate-200 rounded-xl px-4 py-3 text-base text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-shadow",
+    "service_category": "flex flex-col items-center gap-2 p-3 bg-white rounded-xl border border-slate-100 shadow-sm active:scale-95 transition-transform",
+    "product_card": "bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden flex flex-col",
+    "status_badge": {
+      "pending": "bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-full text-xs font-medium",
+      "completed": "bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full text-xs font-medium",
+      "cancelled": "bg-red-100 text-red-800 px-2.5 py-0.5 rounded-full text-xs font-medium"
+    }
+  },
+  "media": {
+    "images": [
+      {
+        "category": "hero_banner",
+        "url": "https://images.pexels.com/photos/5463575/pexels-photo-5463575.jpeg",
+        "description": "Technician repairing an AC unit, used for the main promotional banner on the home screen."
+      },
+      {
+        "category": "appliance_promo",
+        "url": "https://images.pexels.com/photos/8146160/pexels-photo-8146160.jpeg",
+        "description": "Clean, modern kitchen appliances for store section header."
+      },
+      {
+        "category": "service_washing_machine",
+        "url": "https://images.unsplash.com/photo-1707923923899-4d662464cef4",
+        "description": "Washing machine repair service visual."
+      },
+      {
+        "category": "service_ac_repair",
+        "url": "https://images.pexels.com/photos/5463580/pexels-photo-5463580.jpeg",
+        "description": "Close up of technician repairing an air conditioner."
+      }
+    ]
+  },
+  "icons": {
+    "library": "lucide-react",
+    "instructions": "Use Lucide React for all standard iconography. Stroke width should be 2 for clear visibility on mobile."
+  },
+  "animations": {
+    "button_tap": "active:scale-[0.98] transition-transform duration-100",
+    "page_transition": "animate-in fade-in slide-in-from-bottom-4 duration-300",
+    "bottom_sheet": "animate-in slide-in-from-bottom-full duration-300 ease-out"
+  },
+  "testing": {
+    "instructions": "Every interactive element MUST include a `data-testid` attribute (e.g., `data-testid=\"login-submit-btn\"`, `data-testid=\"service-ac-card\"`)."
+  },
+  "instructions_to_main_agent": [
+    "Install `lucide-react` for icons.",
+    "Ensure `Manrope` and `DM Sans` are loaded via Google Fonts in index.html.",
+    "Build the user-facing application as a Mobile-First PWA style. The main container should have `max-w-md mx-auto` if viewed on desktop, to simulate a mobile app frame, while the admin dashboard should be standard responsive full-screen (`max-w-7xl mx-auto`).",
+    "Implement Shadcn UI for complex components like Dialogs (for bottom sheets/modals), Tabs, and Forms.",
+    "For the bottom navigation, stick it to the bottom with `fixed bottom-0` and ensure the main container has enough padding-bottom (`pb-20`) so content isn't obscured.",
+    "Service booking flow should feel like Urban Company: Select Service -> Quick Summary -> Add to Cart/Checkout -> Select Time/Date -> Confirm.",
+    "Use the colors and radii specified in this JSON. Do NOT use default gray/blue colors from standard Tailwind if they conflict with these."
+  ]
+}
