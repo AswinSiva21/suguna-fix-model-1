@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
-import { Phone, KeyRound, User, Mail } from 'lucide-react';
+import { Phone, KeyRound, User, Mail, UserPlus } from 'lucide-react';
 
 const Login = () => {
   const [step, setStep] = useState(1);
@@ -12,6 +12,7 @@ const Login = () => {
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [isNewUser, setIsNewUser] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
 
@@ -25,11 +26,14 @@ const Login = () => {
       
       if (response.data.mock) {
         setError('Development Mode: Use OTP 123456');
+      } else {
+        setError('OTP sent successfully to your phone!');
       }
       
       setStep(2);
     } catch (err) {
-      setError(err.response?.data?.error || 'Failed to send OTP');
+      console.error('OTP Error:', err);
+      setError(err.response?.data?.error || err.message || 'Failed to send OTP. Please check your connection.');
     } finally {
       setLoading(false);
     }
@@ -56,7 +60,8 @@ const Login = () => {
         navigate('/');
       }
     } catch (err) {
-      setError(err.response?.data?.error || 'Invalid OTP');
+      console.error('Verify Error:', err);
+      setError(err.response?.data?.error || err.message || 'Invalid OTP. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -67,7 +72,9 @@ const Login = () => {
       <div className="max-w-md w-full bg-white rounded-2xl shadow-lg p-8">
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold text-slate-900 mb-2">Suguna Appliances</h1>
-          <p className="text-slate-600">Login to continue</p>
+          <p className="text-slate-600">
+            {step === 1 ? 'Login or Register' : isNewUser ? 'Complete Registration' : 'Verify OTP'}
+          </p>
         </div>
 
         {step === 1 ? (
@@ -88,10 +95,17 @@ const Login = () => {
                   className="w-full pl-12 pr-4 py-3 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
+              <p className="text-xs text-slate-500 mt-1">
+                Enter phone with country code (e.g., +91 for India)
+              </p>
             </div>
 
             {error && (
-              <div className="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-lg text-sm">
+              <div className={`border px-4 py-3 rounded-lg text-sm ${
+                error.includes('successfully') || error.includes('Development Mode')
+                  ? 'bg-amber-50 border-amber-200 text-amber-800'
+                  : 'bg-red-50 border-red-200 text-red-800'
+              }`}>
                 {error}
               </div>
             )}
@@ -100,16 +114,21 @@ const Login = () => {
               data-testid="send-otp-btn"
               type="submit"
               disabled={loading}
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white rounded-xl py-3.5 font-semibold transition-colors disabled:opacity-50"
+              className="w-full bg-blue-600 hover:bg-blue-700 text-white rounded-xl py-3.5 font-semibold transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
             >
+              <Phone size={20} />
               {loading ? 'Sending...' : 'Send OTP'}
             </button>
+
+            <div className="text-center text-sm text-slate-600">
+              <p>New users will be registered automatically</p>
+            </div>
           </form>
         ) : (
-          <form onSubmit={handleVerifyOTP} className="space-y-6">
+          <form onSubmit={handleVerifyOTP} className="space-y-5">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-2">
-                Enter OTP
+                Enter OTP *
               </label>
               <div className="relative">
                 <KeyRound className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
@@ -121,42 +140,62 @@ const Login = () => {
                   placeholder="123456"
                   required
                   maxLength={6}
-                  className="w-full pl-12 pr-4 py-3 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full pl-12 pr-4 py-3 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-lg tracking-widest text-center font-semibold"
                 />
               </div>
+              <p className="text-xs text-slate-500 mt-1">
+                Enter the 6-digit OTP sent to {phone}
+              </p>
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Name (Optional)
-              </label>
-              <div className="relative">
-                <User className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
-                <input
-                  data-testid="name-input"
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Your Name"
-                  className="w-full pl-12 pr-4 py-3 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-            </div>
+            <div className="bg-blue-50 border border-blue-100 rounded-xl p-4">
+              <div className="flex items-start gap-2">
+                <UserPlus className="text-blue-600 mt-0.5" size={18} />
+                <div className="flex-1">
+                  <p className="text-sm font-medium text-blue-900 mb-2">
+                    Optional: Complete your profile
+                  </p>
+                  
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-xs font-medium text-blue-800 mb-1">
+                        Your Name
+                      </label>
+                      <div className="relative">
+                        <User className="absolute left-2 top-1/2 -translate-y-1/2 text-blue-400" size={16} />
+                        <input
+                          data-testid="name-input"
+                          type="text"
+                          value={name}
+                          onChange={(e) => setName(e.target.value)}
+                          placeholder="Your Name"
+                          className="w-full pl-9 pr-3 py-2 border border-blue-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm bg-white"
+                        />
+                      </div>
+                    </div>
 
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">
-                Email (Optional)
-              </label>
-              <div className="relative">
-                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={20} />
-                <input
-                  data-testid="email-input"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="email@example.com"
-                  className="w-full pl-12 pr-4 py-3 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
+                    <div>
+                      <label className="block text-xs font-medium text-blue-800 mb-1">
+                        Email Address
+                      </label>
+                      <div className="relative">
+                        <Mail className="absolute left-2 top-1/2 -translate-y-1/2 text-blue-400" size={16} />
+                        <input
+                          data-testid="email-input"
+                          type="email"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          placeholder="email@example.com"
+                          className="w-full pl-9 pr-3 py-2 border border-blue-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm bg-white"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <p className="text-xs text-blue-700 mt-2">
+                    You can skip and add these details later in your profile
+                  </p>
+                </div>
               </div>
             </div>
 
@@ -170,7 +209,11 @@ const Login = () => {
               <button
                 data-testid="back-btn"
                 type="button"
-                onClick={() => setStep(1)}
+                onClick={() => {
+                  setStep(1);
+                  setOtp('');
+                  setError('');
+                }}
                 className="w-full bg-slate-100 hover:bg-slate-200 text-slate-900 rounded-xl py-3.5 font-semibold transition-colors"
               >
                 Back
@@ -179,11 +222,19 @@ const Login = () => {
                 data-testid="verify-otp-btn"
                 type="submit"
                 disabled={loading}
-                className="w-full bg-blue-600 hover:bg-blue-700 text-white rounded-xl py-3.5 font-semibold transition-colors disabled:opacity-50"
+                className="w-full bg-blue-600 hover:bg-blue-700 text-white rounded-xl py-3.5 font-semibold transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
               >
-                {loading ? 'Verifying...' : 'Verify & Login'}
+                {loading ? 'Verifying...' : 'Verify & Continue'}
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={handleSendOTP}
+              className="w-full text-sm text-blue-600 hover:text-blue-700 font-medium"
+            >
+              Resend OTP
+            </button>
           </form>
         )}
       </div>
