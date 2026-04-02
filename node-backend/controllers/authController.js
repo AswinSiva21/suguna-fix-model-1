@@ -1,7 +1,6 @@
-const User = require('../models/User');
-const OTP = require('../models/OTP');
+const db = require('../config/db');
 const jwt = require('jsonwebtoken');
-const { sendOTP: sendOTPViaTwilio, verifyOTP: verifyOTPViaTwilio } = require('../services/twilioService');
+const { sendOTP: sendOTPViaTwilio } = require('../services/twilioService');
 
 // Generate random 6-digit OTP
 const generateOTP = () => {
@@ -23,15 +22,13 @@ const sendOTPCode = async (req, res) => {
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
     // Delete any existing OTPs for this phone
-    await OTP.deleteMany({ phone });
+    await db.execute('DELETE FROM otp_verifications WHERE phone = ?', [phone]);
 
     // Save new OTP to database
-    await OTP.create({
-      phone,
-      otp,
-      expiresAt,
-      verified: false
-    });
+    await db.execute(
+      'INSERT INTO otp_verifications (phone, otp, verified, expires_at) VALUES (?, ?, ?, ?)',
+      [phone, otp, 0, expiresAt]
+    );
 
     // Try to send via Twilio (will fallback to console if not configured)
     const twilioResult = await sendOTPViaTwilio(phone, otp);
@@ -62,44 +59,53 @@ const verifyOTPAndLogin = async (req, res) => {
     }
 
     // Find the OTP in database
-    const otpRecord = await OTP.findOne({ 
-      phone, 
-      otp,
-      verified: false,
-      expiresAt: { $gt: new Date() }
-    }).sort({ createdAt: -1 });
+    const [otpRecords] = await db.execute(
+      'SELECT * FROM otp_verifications WHERE phone = ? AND otp = ? AND verified = 0 AND expires_at > NOW() ORDER BY created_at DESC LIMIT 1',
+      [phone, otp]
+    );
 
-    if (!otpRecord) {
+    if (otpRecords.length === 0) {
       return res.status(400).json({ error: 'Invalid or expired OTP' });
     }
 
     // Mark OTP as verified
-    otpRecord.verified = true;
-    await otpRecord.save();
+    await db.execute(
+      'UPDATE otp_verifications SET verified = 1 WHERE id = ?',
+      [otpRecords[0].id]
+    );
 
     // Find or create user
-    let user = await User.findOne({ phone });
+    const [users] = await db.execute('SELECT * FROM users WHERE phone = ?', [phone]);
     
-    if (!user) {
-      user = await User.create({
-        phone,
-        name: name || null,
-        email: email || null,
-        role: 'customer'
-      });
+    let user;
+    if (users.length === 0) {
+      // Create new user
+      const [result] = await db.execute(
+        'INSERT INTO users (phone, name, email, role) VALUES (?, ?, ?, ?)',
+        [phone, name || null, email || null, 'customer']
+      );
+      
+      const [newUsers] = await db.execute('SELECT * FROM users WHERE id = ?', [result.insertId]);
+      user = newUsers[0];
       console.log(`✅ New user registered: ${phone}`);
     } else {
+      user = users[0];
       // Update user details if provided
-      if (name) user.name = name;
-      if (email) user.email = email;
-      await user.save();
+      if (name || email) {
+        await db.execute(
+          'UPDATE users SET name = COALESCE(?, name), email = COALESCE(?, email) WHERE id = ?',
+          [name, email, user.id]
+        );
+        const [updatedUsers] = await db.execute('SELECT * FROM users WHERE id = ?', [user.id]);
+        user = updatedUsers[0];
+      }
       console.log(`✅ Existing user logged in: ${phone}`);
     }
 
     // Generate JWT token
     const token = jwt.sign(
       { 
-        userId: user._id.toString(), 
+        userId: user.id, 
         phone: user.phone, 
         role: user.role 
       },
@@ -111,7 +117,7 @@ const verifyOTPAndLogin = async (req, res) => {
       success: true,
       token,
       user: {
-        id: user._id.toString(),
+        id: user.id,
         name: user.name,
         phone: user.phone,
         email: user.email,
@@ -126,21 +132,17 @@ const verifyOTPAndLogin = async (req, res) => {
 
 const getProfile = async (req, res) => {
   try {
-    const user = await User.findById(req.user.userId).select('-__v');
+    const [users] = await db.execute(
+      'SELECT id, name, phone, email, role, created_at FROM users WHERE id = ?',
+      [req.user.userId]
+    );
     
-    if (!user) {
+    if (users.length === 0) {
       return res.status(404).json({ error: 'User not found' });
     }
 
     res.json({ 
-      user: {
-        id: user._id.toString(),
-        name: user.name,
-        phone: user.phone,
-        email: user.email,
-        role: user.role,
-        createdAt: user.createdAt
-      }
+      user: users[0]
     });
   } catch (error) {
     console.error('Get Profile Error:', error);
@@ -152,21 +154,19 @@ const updateProfile = async (req, res) => {
   try {
     const { name, email } = req.body;
 
-    const user = await User.findByIdAndUpdate(
-      req.user.userId,
-      { name, email },
-      { new: true, runValidators: true }
-    ).select('-__v');
+    await db.execute(
+      'UPDATE users SET name = ?, email = ? WHERE id = ?',
+      [name, email, req.user.userId]
+    );
+
+    const [users] = await db.execute(
+      'SELECT id, name, phone, email, role FROM users WHERE id = ?',
+      [req.user.userId]
+    );
 
     res.json({ 
       success: true, 
-      user: {
-        id: user._id.toString(),
-        name: user.name,
-        phone: user.phone,
-        email: user.email,
-        role: user.role
-      }
+      user: users[0]
     });
   } catch (error) {
     console.error('Update Profile Error:', error);

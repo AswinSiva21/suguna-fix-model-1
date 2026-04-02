@@ -1,24 +1,25 @@
-const Product = require('../models/Product');
+const db = require('../config/db');
 
 const getAllProducts = async (req, res) => {
   try {
     const { category, search } = req.query;
     
-    let query = { is_active: true };
+    let query = 'SELECT * FROM products WHERE 1=1';
+    const params = [];
 
     if (category) {
-      query.category = category;
+      query += ' AND category = ?';
+      params.push(category);
     }
 
     if (search) {
-      query.$or = [
-        { name: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } }
-      ];
+      query += ' AND (name LIKE ? OR description LIKE ?)';
+      params.push(`%${search}%`, `%${search}%`);
     }
 
-    const products = await Product.find(query).sort({ createdAt: -1 });
-    
+    query += ' ORDER BY created_at DESC';
+
+    const [products] = await db.execute(query, params);
     res.json({ products });
   } catch (error) {
     console.error('Get Products Error:', error);
@@ -28,13 +29,13 @@ const getAllProducts = async (req, res) => {
 
 const getProductById = async (req, res) => {
   try {
-    const product = await Product.findById(req.params.id);
+    const [products] = await db.execute('SELECT * FROM products WHERE id = ?', [req.params.id]);
     
-    if (!product) {
+    if (products.length === 0) {
       return res.status(404).json({ error: 'Product not found' });
     }
 
-    res.json({ product });
+    res.json({ product: products[0] });
   } catch (error) {
     console.error('Get Product Error:', error);
     res.status(500).json({ error: 'Failed to fetch product' });
@@ -43,8 +44,10 @@ const getProductById = async (req, res) => {
 
 const getCategories = async (req, res) => {
   try {
-    const categories = await Product.distinct('category', { is_active: true });
-    res.json({ categories: categories.sort() });
+    const [categories] = await db.execute(
+      'SELECT DISTINCT category FROM products ORDER BY category'
+    );
+    res.json({ categories: categories.map(c => c.category) });
   } catch (error) {
     console.error('Get Categories Error:', error);
     res.status(500).json({ error: 'Failed to fetch categories' });
@@ -59,16 +62,13 @@ const createProduct = async (req, res) => {
       return res.status(400).json({ error: 'Name, category, and price are required' });
     }
 
-    const product = await Product.create({
-      name,
-      category,
-      price,
-      description,
-      image_url,
-      stock: stock || 0
-    });
+    const [result] = await db.execute(
+      'INSERT INTO products (name, category, price, description, image_url, stock) VALUES (?, ?, ?, ?, ?, ?)',
+      [name, category, price, description, image_url, stock || 0]
+    );
 
-    res.status(201).json({ success: true, product });
+    const [product] = await db.execute('SELECT * FROM products WHERE id = ?', [result.insertId]);
+    res.status(201).json({ success: true, product: product[0] });
   } catch (error) {
     console.error('Create Product Error:', error);
     res.status(500).json({ error: 'Failed to create product' });
@@ -77,20 +77,21 @@ const createProduct = async (req, res) => {
 
 const updateProduct = async (req, res) => {
   try {
-    const { name, category, price, description, image_url, stock, is_active } = req.body;
+    const { name, category, price, description, image_url, stock } = req.body;
     const { id } = req.params;
 
-    const product = await Product.findByIdAndUpdate(
-      id,
-      { name, category, price, description, image_url, stock, is_active },
-      { new: true, runValidators: true }
+    await db.execute(
+      'UPDATE products SET name = ?, category = ?, price = ?, description = ?, image_url = ?, stock = ? WHERE id = ?',
+      [name, category, price, description, image_url, stock, id]
     );
 
-    if (!product) {
+    const [product] = await db.execute('SELECT * FROM products WHERE id = ?', [id]);
+    
+    if (product.length === 0) {
       return res.status(404).json({ error: 'Product not found' });
     }
 
-    res.json({ success: true, product });
+    res.json({ success: true, product: product[0] });
   } catch (error) {
     console.error('Update Product Error:', error);
     res.status(500).json({ error: 'Failed to update product' });
@@ -101,7 +102,7 @@ const deleteProduct = async (req, res) => {
   try {
     const { id } = req.params;
 
-    await Product.findByIdAndUpdate(id, { is_active: false });
+    await db.execute('DELETE FROM products WHERE id = ?', [id]);
     res.json({ success: true, message: 'Product deleted successfully' });
   } catch (error) {
     console.error('Delete Product Error:', error);

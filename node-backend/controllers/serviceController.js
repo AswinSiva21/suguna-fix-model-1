@@ -1,5 +1,4 @@
-const ServiceRequest = require('../models/ServiceRequest');
-const User = require('../models/User');
+const db = require('../config/db');
 const { sendServiceConfirmation, sendServiceStatusUpdate } = require('../services/notificationService');
 
 const createServiceRequest = async (req, res) => {
@@ -14,25 +13,21 @@ const createServiceRequest = async (req, res) => {
       preferred_time
     } = req.body;
 
-    if (!service_type || !appliance_type || !problem_description || !service_address || !service_phone) {
-      return res.status(400).json({ error: 'All service fields are required' });
+    if (!service_type || !problem_description || !service_address) {
+      return res.status(400).json({ error: 'Service type, description, and address are required' });
     }
 
-    const service = await ServiceRequest.create({
-      user_id: req.user.userId,
-      service_type,
-      appliance_type,
-      problem_description,
-      service_address,
-      service_phone,
-      preferred_date,
-      preferred_time
-    });
+    const [result] = await db.execute(
+      'INSERT INTO service_requests (user_id, service_type, description, address, status) VALUES (?, ?, ?, ?, ?)',
+      [req.user.userId, service_type, problem_description, service_address, 'pending']
+    );
 
-    const user = await User.findById(req.user.userId);
-    await sendServiceConfirmation(service, user.phone);
+    const [service] = await db.execute('SELECT * FROM service_requests WHERE id = ?', [result.insertId]);
 
-    res.status(201).json({ success: true, service });
+    const [user] = await db.execute('SELECT phone FROM users WHERE id = ?', [req.user.userId]);
+    await sendServiceConfirmation(service[0], user[0].phone);
+
+    res.status(201).json({ success: true, service: service[0] });
   } catch (error) {
     console.error('Create Service Request Error:', error);
     res.status(500).json({ error: 'Failed to create service request' });
@@ -41,8 +36,10 @@ const createServiceRequest = async (req, res) => {
 
 const getMyServiceRequests = async (req, res) => {
   try {
-    const services = await ServiceRequest.find({ user_id: req.user.userId })
-      .sort({ createdAt: -1 });
+    const [services] = await db.execute(
+      'SELECT * FROM service_requests WHERE user_id = ? ORDER BY created_at DESC',
+      [req.user.userId]
+    );
     res.json({ services });
   } catch (error) {
     console.error('Get My Services Error:', error);
@@ -54,15 +51,21 @@ const getAllServiceRequests = async (req, res) => {
   try {
     const { status } = req.query;
     
-    let query = {};
+    let query = `
+      SELECT sr.*, u.name as customer_name, u.phone as customer_phone
+      FROM service_requests sr
+      LEFT JOIN users u ON sr.user_id = u.id
+    `;
+    
+    const params = [];
     if (status) {
-      query.status = status;
+      query += ' WHERE sr.status = ?';
+      params.push(status);
     }
+    
+    query += ' ORDER BY sr.created_at DESC';
 
-    const services = await ServiceRequest.find(query)
-      .populate('user_id', 'name phone')
-      .sort({ createdAt: -1 });
-
+    const [services] = await db.execute(query, params);
     res.json({ services });
   } catch (error) {
     console.error('Get All Services Error:', error);
@@ -72,14 +75,16 @@ const getAllServiceRequests = async (req, res) => {
 
 const getServiceRequestById = async (req, res) => {
   try {
-    const service = await ServiceRequest.findById(req.params.id)
-      .populate('user_id', 'name phone');
+    const [services] = await db.execute(
+      'SELECT sr.*, u.name as customer_name, u.phone as customer_phone FROM service_requests sr LEFT JOIN users u ON sr.user_id = u.id WHERE sr.id = ?',
+      [req.params.id]
+    );
 
-    if (!service) {
+    if (services.length === 0) {
       return res.status(404).json({ error: 'Service request not found' });
     }
 
-    res.json({ service });
+    res.json({ service: services[0] });
   } catch (error) {
     console.error('Get Service Error:', error);
     res.status(500).json({ error: 'Failed to fetch service request' });
@@ -88,31 +93,22 @@ const getServiceRequestById = async (req, res) => {
 
 const updateServiceStatus = async (req, res) => {
   try {
-    const { status, assigned_to, notes } = req.body;
+    const { status } = req.body;
     const { id } = req.params;
 
-    const validStatuses = ['pending', 'confirmed', 'in_progress', 'completed', 'cancelled'];
-    if (!validStatuses.includes(status)) {
+    if (!['pending', 'confirmed', 'in_progress', 'completed', 'cancelled'].includes(status)) {
       return res.status(400).json({ error: 'Invalid status' });
     }
 
-    const updateData = { status };
-    if (assigned_to) updateData.assigned_to = assigned_to;
-    if (notes) updateData.notes = notes;
-    if (status === 'completed') updateData.completion_date = new Date();
+    await db.execute('UPDATE service_requests SET status = ? WHERE id = ?', [status, id]);
 
-    const service = await ServiceRequest.findByIdAndUpdate(
-      id,
-      updateData,
-      { new: true }
-    ).populate('user_id', 'phone');
+    const [services] = await db.execute(
+      'SELECT sr.*, u.phone FROM service_requests sr LEFT JOIN users u ON sr.user_id = u.id WHERE sr.id = ?',
+      [id]
+    );
 
-    if (!service) {
-      return res.status(404).json({ error: 'Service request not found' });
-    }
-
-    if (service.user_id) {
-      await sendServiceStatusUpdate(service, service.user_id.phone, status);
+    if (services.length > 0) {
+      await sendServiceStatusUpdate(services[0], services[0].phone, status);
     }
 
     res.json({ success: true, message: 'Service status updated' });
