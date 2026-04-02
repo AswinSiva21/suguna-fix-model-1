@@ -21,7 +21,7 @@ const BottomNav = () => {
   }
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 z-50 safe-bottom md:max-w-md md:mx-auto">
+    <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 z-50 safe-bottom lg:hidden">
       <div className="flex justify-around items-center h-16 px-2">
         {navItems.map(({ path, icon: Icon, label, testId }) => (
           <Link
