@@ -1,5 +1,7 @@
-const db = require('./config/database');
-const initializeDatabase = require('./config/init-db');
+const mongoose = require('mongoose');
+const connectDB = require('./config/database');
+const User = require('./models/User');
+const Product = require('./models/Product');
 
 const sampleProducts = [
   {
@@ -104,41 +106,37 @@ const seedDatabase = async () => {
   try {
     console.log('🌱 Starting database seeding...');
 
-    await initializeDatabase();
+    await connectDB();
 
-    const [existingProducts] = await db.query('SELECT COUNT(*) as count FROM products');
-    if (existingProducts[0].count > 0) {
-      console.log('✅ Products already exist, skipping seed');
-      return;
-    }
+    // Clear existing data
+    await User.deleteMany({});
+    await Product.deleteMany({});
+    console.log('✅ Cleared existing data');
 
-    for (const product of sampleProducts) {
-      await db.query(
-        'INSERT INTO products (name, category, price, description, image_url, stock) VALUES (?, ?, ?, ?, ?, ?)',
-        [product.name, product.category, product.price, product.description, product.image_url, product.stock]
-      );
-    }
+    // Create admin user
+    const admin = await User.create({
+      phone: '+919876543210',
+      name: 'Admin User',
+      email: 'admin@suguna.com',
+      role: 'admin'
+    });
+    console.log(`✅ Admin user created: ${admin.phone}`);
 
+    // Create sample products
+    await Product.insertMany(sampleProducts);
     console.log(`✅ Successfully seeded ${sampleProducts.length} products`);
 
-    const adminPhone = '+919876543210';
-    const [existingAdmin] = await db.query('SELECT * FROM users WHERE phone = ?', [adminPhone]);
-    
-    if (existingAdmin.length === 0) {
-      await db.query(
-        'INSERT INTO users (phone, name, email, role) VALUES (?, ?, ?, ?)',
-        [adminPhone, 'Admin User', 'admin@suguna.com', 'admin']
-      );
-      console.log(`✅ Admin user created (Phone: ${adminPhone})`);
-      console.log('🔑 Use OTP 123456 to login as admin in development mode');
-    }
-
     console.log('🎉 Database seeding completed successfully!');
+    console.log('');
+    console.log('📱 Test Credentials:');
+    console.log('Admin Phone: +919876543210');
+    console.log('OTP: Any 6-digit code will be generated randomly');
+    console.log('');
+    
+    process.exit(0);
   } catch (error) {
     console.error('❌ Seeding error:', error);
-    throw error;
-  } finally {
-    process.exit(0);
+    process.exit(1);
   }
 };
 

@@ -10,35 +10,40 @@ if (accountSid && authToken && accountSid !== 'your_twilio_account_sid') {
   client = twilio(accountSid, authToken);
 }
 
-const sendOTP = async (phoneNumber) => {
+const sendOTP = async (phoneNumber, otp) => {
   try {
-    if (!client || !verifySid || verifySid === 'your_twilio_verify_service_sid') {
-      console.log('📱 Mock OTP Service: OTP for', phoneNumber, 'is 123456');
+    if (!client || !twilioPhone || twilioPhone === 'your_twilio_phone_number') {
+      console.log('📱 Mock SMS Service: OTP for', phoneNumber, 'is', otp);
       return { 
         success: true, 
-        message: 'OTP sent (MOCK MODE - use 123456)', 
+        message: `OTP sent (MOCK MODE - use ${otp})`, 
         mock: true,
-        otp: '123456'
+        otp
       };
     }
 
-    const verification = await client.verify.v2
-      .services(verifySid)
-      .verifications.create({ to: phoneNumber, channel: 'sms' });
+    // Send SMS with the actual OTP
+    const message = `Your Suguna Appliances verification code is: ${otp}. Valid for 10 minutes. Do not share this code.`;
+    
+    const msg = await client.messages.create({
+      body: message,
+      from: twilioPhone,
+      to: phoneNumber
+    });
 
     return { 
       success: true, 
-      message: 'OTP sent successfully',
-      status: verification.status 
+      message: 'OTP sent successfully via SMS',
+      sid: msg.sid 
     };
   } catch (error) {
-    console.error('Twilio OTP Error:', error.message);
-    console.log('📱 Falling back to Mock OTP: 123456');
+    console.error('Twilio SMS Error:', error.message);
+    console.log('📱 Falling back to Mock SMS:', otp);
     return { 
       success: true, 
-      message: 'OTP sent (MOCK MODE - use 123456)', 
+      message: `OTP sent (MOCK MODE - use ${otp})`, 
       mock: true,
-      otp: '123456'
+      otp
     };
   }
 };

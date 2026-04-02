@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const bodyParser = require('body-parser');
+const connectDB = require('./config/database');
 require('dotenv').config();
 
 const authRoutes = require('./routes/authRoutes');
@@ -12,6 +13,9 @@ const reportRoutes = require('./routes/reportRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
 
 const app = express();
+
+// Connect to MongoDB
+connectDB();
 
 app.use(cors({
   origin: ['http://localhost:3000', 'http://localhost:3001', process.env.FRONTEND_URL],

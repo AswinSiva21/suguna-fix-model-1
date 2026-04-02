@@ -1,6 +1,12 @@
-const db = require('../config/database');
+const User = require('../models/User');
+const OTP = require('../models/OTP');
 const jwt = require('jsonwebtoken');
-const { sendOTP, verifyOTP } = require('../services/twilioService');
+const { sendOTP: sendOTPViaTwilio, verifyOTP: verifyOTPViaTwilio } = require('../services/twilioService');
+
+// Generate random 6-digit OTP
+const generateOTP = () => {
+  return Math.floor(100000 + Math.random() * 900000).toString();
+};
 
 const sendOTPCode = async (req, res) => {
   try {
@@ -10,12 +16,36 @@ const sendOTPCode = async (req, res) => {
       return res.status(400).json({ error: 'Phone number is required' });
     }
 
-    const result = await sendOTP(phone);
+    // Generate random 6-digit OTP
+    const otp = generateOTP();
+    
+    // Set expiry to 10 minutes from now
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    // Delete any existing OTPs for this phone
+    await OTP.deleteMany({ phone });
+
+    // Save new OTP to database
+    await OTP.create({
+      phone,
+      otp,
+      expiresAt,
+      verified: false
+    });
+
+    // Try to send via Twilio (will fallback to console if not configured)
+    const twilioResult = await sendOTPViaTwilio(phone, otp);
+    
+    console.log(`📱 OTP Generated for ${phone}: ${otp} (Valid for 10 minutes)`);
     
     res.json({
       success: true,
-      message: result.message,
-      mock: result.mock || false
+      message: twilioResult.mock 
+        ? `OTP sent (DEV MODE - check console). OTP: ${otp}` 
+        : 'OTP sent successfully to your phone',
+      mock: twilioResult.mock || false,
+      // In development, we can show the OTP. Remove this in production!
+      ...(process.env.NODE_ENV !== 'production' && { otp })
     });
   } catch (error) {
     console.error('Send OTP Error:', error);
@@ -31,36 +61,48 @@ const verifyOTPAndLogin = async (req, res) => {
       return res.status(400).json({ error: 'Phone and OTP are required' });
     }
 
-    const verification = await verifyOTP(phone, otp);
+    // Find the OTP in database
+    const otpRecord = await OTP.findOne({ 
+      phone, 
+      otp,
+      verified: false,
+      expiresAt: { $gt: new Date() }
+    }).sort({ createdAt: -1 });
 
-    if (!verification.success) {
-      return res.status(400).json({ error: 'Invalid OTP' });
+    if (!otpRecord) {
+      return res.status(400).json({ error: 'Invalid or expired OTP' });
     }
 
-    const [users] = await db.query('SELECT * FROM users WHERE phone = ?', [phone]);
+    // Mark OTP as verified
+    otpRecord.verified = true;
+    await otpRecord.save();
+
+    // Find or create user
+    let user = await User.findOne({ phone });
     
-    let user;
-    if (users.length === 0) {
-      const [result] = await db.query(
-        'INSERT INTO users (phone, name, email, role) VALUES (?, ?, ?, ?)',
-        [phone, name || null, email || null, 'customer']
-      );
-      
-      const [newUser] = await db.query('SELECT * FROM users WHERE id = ?', [result.insertId]);
-      user = newUser[0];
+    if (!user) {
+      user = await User.create({
+        phone,
+        name: name || null,
+        email: email || null,
+        role: 'customer'
+      });
+      console.log(`✅ New user registered: ${phone}`);
     } else {
-      user = users[0];
-      
-      if (name || email) {
-        await db.query(
-          'UPDATE users SET name = COALESCE(?, name), email = COALESCE(?, email) WHERE id = ?',
-          [name, email, user.id]
-        );
-      }
+      // Update user details if provided
+      if (name) user.name = name;
+      if (email) user.email = email;
+      await user.save();
+      console.log(`✅ Existing user logged in: ${phone}`);
     }
 
+    // Generate JWT token
     const token = jwt.sign(
-      { userId: user.id, phone: user.phone, role: user.role },
+      { 
+        userId: user._id.toString(), 
+        phone: user.phone, 
+        role: user.role 
+      },
       process.env.JWT_SECRET,
       { expiresIn: '30d' }
     );
@@ -69,7 +111,7 @@ const verifyOTPAndLogin = async (req, res) => {
       success: true,
       token,
       user: {
-        id: user.id,
+        id: user._id.toString(),
         name: user.name,
         phone: user.phone,
         email: user.email,
@@ -78,19 +120,28 @@ const verifyOTPAndLogin = async (req, res) => {
     });
   } catch (error) {
     console.error('Verify OTP Error:', error);
-    res.status(500).json({ error: 'Login failed' });
+    res.status(500).json({ error: 'Login failed. Please try again.' });
   }
 };
 
 const getProfile = async (req, res) => {
   try {
-    const [users] = await db.query('SELECT id, name, phone, email, role, created_at FROM users WHERE id = ?', [req.user.userId]);
+    const user = await User.findById(req.user.userId).select('-__v');
     
-    if (users.length === 0) {
+    if (!user) {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    res.json({ user: users[0] });
+    res.json({ 
+      user: {
+        id: user._id.toString(),
+        name: user.name,
+        phone: user.phone,
+        email: user.email,
+        role: user.role,
+        createdAt: user.createdAt
+      }
+    });
   } catch (error) {
     console.error('Get Profile Error:', error);
     res.status(500).json({ error: 'Failed to fetch profile' });
@@ -101,14 +152,22 @@ const updateProfile = async (req, res) => {
   try {
     const { name, email } = req.body;
 
-    await db.query(
-      'UPDATE users SET name = ?, email = ? WHERE id = ?',
-      [name, email, req.user.userId]
-    );
+    const user = await User.findByIdAndUpdate(
+      req.user.userId,
+      { name, email },
+      { new: true, runValidators: true }
+    ).select('-__v');
 
-    const [users] = await db.query('SELECT id, name, phone, email, role FROM users WHERE id = ?', [req.user.userId]);
-    
-    res.json({ success: true, user: users[0] });
+    res.json({ 
+      success: true, 
+      user: {
+        id: user._id.toString(),
+        name: user.name,
+        phone: user.phone,
+        email: user.email,
+        role: user.role
+      }
+    });
   } catch (error) {
     console.error('Update Profile Error:', error);
     res.status(500).json({ error: 'Failed to update profile' });

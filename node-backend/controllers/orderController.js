@@ -1,4 +1,6 @@
-const db = require('../config/database');
+const Order = require('../models/Order');
+const Product = require('../models/Product');
+const User = require('../models/User');
 const { sendOrderConfirmation, sendOrderStatusUpdate } = require('../services/notificationService');
 
 const createOrder = async (req, res) => {
@@ -14,34 +16,38 @@ const createOrder = async (req, res) => {
     }
 
     let total = 0;
+    const orderItems = [];
+
     for (const item of items) {
-      const [products] = await db.query('SELECT price FROM products WHERE id = ?', [item.product_id]);
-      if (products.length === 0) {
+      const product = await Product.findById(item.product_id);
+      if (!product) {
         return res.status(400).json({ error: `Product ${item.product_id} not found` });
       }
-      total += products[0].price * item.quantity;
+      
+      const itemTotal = product.price * item.quantity;
+      total += itemTotal;
+      
+      orderItems.push({
+        product_id: product._id,
+        product_name: product.name,
+        quantity: item.quantity,
+        price: product.price
+      });
     }
 
-    const [orderResult] = await db.query(
-      'INSERT INTO orders (user_id, total_amount, delivery_address, delivery_phone, notes, payment_id, payment_status) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [req.user.userId, total, delivery_address, delivery_phone, notes, payment_id, payment_id ? 'paid' : 'pending']
-    );
+    const order = await Order.create({
+      user_id: req.user.userId,
+      items: orderItems,
+      total_amount: total,
+      delivery_address,
+      delivery_phone,
+      notes,
+      payment_id,
+      payment_status: payment_id ? 'paid' : 'pending'
+    });
 
-    const orderId = orderResult.insertId;
-
-    for (const item of items) {
-      const [products] = await db.query('SELECT price FROM products WHERE id = ?', [item.product_id]);
-      await db.query(
-        'INSERT INTO order_items (order_id, product_id, quantity, price) VALUES (?, ?, ?, ?)',
-        [orderId, item.product_id, item.quantity, products[0].price]
-      );
-    }
-
-    const [orders] = await db.query('SELECT * FROM orders WHERE id = ?', [orderId]);
-    const order = orders[0];
-
-    const [user] = await db.query('SELECT phone FROM users WHERE id = ?', [req.user.userId]);
-    await sendOrderConfirmation(order, user[0].phone);
+    const user = await User.findById(req.user.userId);
+    await sendOrderConfirmation(order, user.phone);
 
     res.status(201).json({ success: true, order });
   } catch (error) {
@@ -52,26 +58,9 @@ const createOrder = async (req, res) => {
 
 const getMyOrders = async (req, res) => {
   try {
-    const [orders] = await db.query(
-      `SELECT o.*, 
-        JSON_ARRAYAGG(
-          JSON_OBJECT(
-            'id', oi.id,
-            'product_id', oi.product_id,
-            'product_name', p.name,
-            'quantity', oi.quantity,
-            'price', oi.price,
-            'image_url', p.image_url
-          )
-        ) as items
-      FROM orders o
-      LEFT JOIN order_items oi ON o.id = oi.order_id
-      LEFT JOIN products p ON oi.product_id = p.id
-      WHERE o.user_id = ?
-      GROUP BY o.id
-      ORDER BY o.created_at DESC`,
-      [req.user.userId]
-    );
+    const orders = await Order.find({ user_id: req.user.userId })
+      .populate('items.product_id', 'name image_url')
+      .sort({ createdAt: -1 });
 
     res.json({ orders });
   } catch (error) {
@@ -84,32 +73,16 @@ const getAllOrders = async (req, res) => {
   try {
     const { status } = req.query;
     
-    let query = `
-      SELECT o.*, u.name as customer_name, u.phone as customer_phone,
-        JSON_ARRAYAGG(
-          JSON_OBJECT(
-            'id', oi.id,
-            'product_id', oi.product_id,
-            'product_name', p.name,
-            'quantity', oi.quantity,
-            'price', oi.price
-          )
-        ) as items
-      FROM orders o
-      LEFT JOIN users u ON o.user_id = u.id
-      LEFT JOIN order_items oi ON o.id = oi.order_id
-      LEFT JOIN products p ON oi.product_id = p.id
-    `;
-    
-    const params = [];
+    let query = {};
     if (status) {
-      query += ' WHERE o.status = ?';
-      params.push(status);
+      query.status = status;
     }
-    
-    query += ' GROUP BY o.id ORDER BY o.created_at DESC';
 
-    const [orders] = await db.query(query, params);
+    const orders = await Order.find(query)
+      .populate('user_id', 'name phone')
+      .populate('items.product_id', 'name image_url')
+      .sort({ createdAt: -1 });
+
     res.json({ orders });
   } catch (error) {
     console.error('Get All Orders Error:', error);
@@ -119,32 +92,15 @@ const getAllOrders = async (req, res) => {
 
 const getOrderById = async (req, res) => {
   try {
-    const [orders] = await db.query(
-      `SELECT o.*, u.name as customer_name, u.phone as customer_phone,
-        JSON_ARRAYAGG(
-          JSON_OBJECT(
-            'id', oi.id,
-            'product_id', oi.product_id,
-            'product_name', p.name,
-            'quantity', oi.quantity,
-            'price', oi.price,
-            'image_url', p.image_url
-          )
-        ) as items
-      FROM orders o
-      LEFT JOIN users u ON o.user_id = u.id
-      LEFT JOIN order_items oi ON o.id = oi.order_id
-      LEFT JOIN products p ON oi.product_id = p.id
-      WHERE o.id = ?
-      GROUP BY o.id`,
-      [req.params.id]
-    );
+    const order = await Order.findById(req.params.id)
+      .populate('user_id', 'name phone')
+      .populate('items.product_id', 'name image_url');
 
-    if (orders.length === 0) {
+    if (!order) {
       return res.status(404).json({ error: 'Order not found' });
     }
 
-    res.json({ order: orders[0] });
+    res.json({ order });
   } catch (error) {
     console.error('Get Order Error:', error);
     res.status(500).json({ error: 'Failed to fetch order' });
@@ -156,19 +112,23 @@ const updateOrderStatus = async (req, res) => {
     const { status } = req.body;
     const { id } = req.params;
 
-    if (!['pending', 'confirmed', 'processing', 'delivered', 'cancelled'].includes(status)) {
+    const validStatuses = ['pending', 'confirmed', 'processing', 'delivered', 'cancelled'];
+    if (!validStatuses.includes(status)) {
       return res.status(400).json({ error: 'Invalid status' });
     }
 
-    await db.query('UPDATE orders SET status = ? WHERE id = ?', [status, id]);
+    const order = await Order.findByIdAndUpdate(
+      id,
+      { status },
+      { new: true }
+    ).populate('user_id', 'phone');
 
-    const [orders] = await db.query(
-      'SELECT o.*, u.phone FROM orders o LEFT JOIN users u ON o.user_id = u.id WHERE o.id = ?',
-      [id]
-    );
+    if (!order) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
 
-    if (orders.length > 0) {
-      await sendOrderStatusUpdate(orders[0], orders[0].phone, status);
+    if (order.user_id) {
+      await sendOrderStatusUpdate(order, order.user_id.phone, status);
     }
 
     res.json({ success: true, message: 'Order status updated' });
