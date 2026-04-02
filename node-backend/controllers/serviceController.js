@@ -18,8 +18,18 @@ const createServiceRequest = async (req, res) => {
     }
 
     const [result] = await db.execute(
-      'INSERT INTO service_requests (user_id, service_type, description, address, status) VALUES (?, ?, ?, ?, ?)',
-      [req.user.userId, service_type, problem_description, service_address, 'pending']
+      'INSERT INTO service_requests (user_id, service_type, appliance_type, problem_description, service_address, service_phone, preferred_date, preferred_time, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [
+        req.user.userId,
+        service_type,
+        appliance_type || service_type,
+        problem_description,
+        service_address,
+        service_phone || '',
+        preferred_date || null,
+        preferred_time || null,
+        'pending'
+      ]
     );
 
     const [service] = await db.execute('SELECT * FROM service_requests WHERE id = ?', [result.insertId]);
@@ -93,14 +103,32 @@ const getServiceRequestById = async (req, res) => {
 
 const updateServiceStatus = async (req, res) => {
   try {
-    const { status } = req.body;
+    const { status, assigned_to, notes } = req.body;
     const { id } = req.params;
 
     if (!['pending', 'confirmed', 'in_progress', 'completed', 'cancelled'].includes(status)) {
       return res.status(400).json({ error: 'Invalid status' });
     }
 
-    await db.execute('UPDATE service_requests SET status = ? WHERE id = ?', [status, id]);
+    let updateQuery = 'UPDATE service_requests SET status = ?';
+    const params = [status];
+
+    if (assigned_to) {
+      updateQuery += ', assigned_to = ?';
+      params.push(assigned_to);
+    }
+    if (notes) {
+      updateQuery += ', notes = ?';
+      params.push(notes);
+    }
+    if (status === 'completed') {
+      updateQuery += ', completion_date = NOW()';
+    }
+
+    updateQuery += ' WHERE id = ?';
+    params.push(id);
+
+    await db.execute(updateQuery, params);
 
     const [services] = await db.execute(
       'SELECT sr.*, u.phone FROM service_requests sr LEFT JOIN users u ON sr.user_id = u.id WHERE sr.id = ?',

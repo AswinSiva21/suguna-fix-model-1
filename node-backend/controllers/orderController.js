@@ -16,7 +16,7 @@ const createOrder = async (req, res) => {
     // Calculate total
     let total = 0;
     for (const item of items) {
-      const [products] = await db.execute('SELECT price FROM products WHERE id = ?', [item.product_id]);
+      const [products] = await db.execute('SELECT price, stock FROM products WHERE id = ?', [item.product_id]);
       if (products.length === 0) {
         return res.status(400).json({ error: `Product ${item.product_id} not found` });
       }
@@ -25,19 +25,21 @@ const createOrder = async (req, res) => {
 
     // Create order
     const [orderResult] = await db.execute(
-      'INSERT INTO orders (user_id, total_amount, address, bill_sent, status) VALUES (?, ?, ?, ?, ?)',
-      [req.user.userId, total, delivery_address, 0, 'pending']
+      'INSERT INTO orders (user_id, total_amount, delivery_address, delivery_phone, notes, payment_id, status, payment_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [req.user.userId, total, delivery_address, delivery_phone, notes || null, payment_id || null, 'pending', payment_id ? 'paid' : 'pending']
     );
 
     const orderId = orderResult.insertId;
 
-    // Create order items
+    // Create order items and update stock
     for (const item of items) {
       const [products] = await db.execute('SELECT price FROM products WHERE id = ?', [item.product_id]);
       await db.execute(
         'INSERT INTO order_items (order_id, product_id, quantity, price) VALUES (?, ?, ?, ?)',
         [orderId, item.product_id, item.quantity, products[0].price]
       );
+      // Reduce stock
+      await db.execute('UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?', [item.quantity, item.product_id, item.quantity]);
     }
 
     const [orders] = await db.execute('SELECT * FROM orders WHERE id = ?', [orderId]);
@@ -77,10 +79,11 @@ const getMyOrders = async (req, res) => {
       [req.user.userId]
     );
 
-    // Parse items JSON
     orders.forEach(order => {
       if (order.items) {
         order.items = JSON.parse(`[${order.items}]`);
+      } else {
+        order.items = [];
       }
     });
 
@@ -122,10 +125,11 @@ const getAllOrders = async (req, res) => {
 
     const [orders] = await db.execute(query, params);
     
-    // Parse items JSON
     orders.forEach(order => {
       if (order.items) {
         order.items = JSON.parse(`[${order.items}]`);
+      } else {
+        order.items = [];
       }
     });
 
@@ -163,9 +167,10 @@ const getOrderById = async (req, res) => {
       return res.status(404).json({ error: 'Order not found' });
     }
 
-    // Parse items JSON
     if (orders[0].items) {
       orders[0].items = JSON.parse(`[${orders[0].items}]`);
+    } else {
+      orders[0].items = [];
     }
 
     res.json({ order: orders[0] });

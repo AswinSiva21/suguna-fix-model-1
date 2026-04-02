@@ -1,7 +1,4 @@
-const mongoose = require('mongoose');
-const connectDB = require('./config/database');
-const User = require('./models/User');
-const Product = require('./models/Product');
+const db = require('./config/db');
 
 const sampleProducts = [
   {
@@ -9,7 +6,7 @@ const sampleProducts = [
     category: 'Television',
     price: 45999,
     description: '55 inch 4K Ultra HD Smart LED TV with HDR support and built-in streaming apps',
-    image_url: 'https://images.unsplash.com/photo-1593784991095-a205069470b6',
+    image_url: 'https://images.unsplash.com/photo-1593784991095-a205069470b6?w=400',
     stock: 15
   },
   {
@@ -17,7 +14,7 @@ const sampleProducts = [
     category: 'Air Conditioner',
     price: 35999,
     description: '1.5 Ton 5 Star Inverter Split AC with copper condenser and fast cooling',
-    image_url: 'https://images.unsplash.com/photo-1585771724684-38269d6639fd',
+    image_url: 'https://images.unsplash.com/photo-1585771724684-38269d6639fd?w=400',
     stock: 8
   },
   {
@@ -25,7 +22,7 @@ const sampleProducts = [
     category: 'Refrigerator',
     price: 22999,
     description: '253 Litre Frost Free Double Door Refrigerator with Digital Inverter Technology',
-    image_url: 'https://images.unsplash.com/photo-1571175443880-49e1d25b2bc5',
+    image_url: 'https://images.unsplash.com/photo-1571175443880-49e1d25b2bc5?w=400',
     stock: 12
   },
   {
@@ -33,7 +30,7 @@ const sampleProducts = [
     category: 'Washing Machine',
     price: 28999,
     description: '7 Kg Fully Automatic Front Load with In-built Heater and multiple wash programs',
-    image_url: 'https://images.unsplash.com/photo-1626806787461-102c1bfaaea1',
+    image_url: 'https://images.unsplash.com/photo-1626806787461-102c1bfaaea1?w=400',
     stock: 10
   },
   {
@@ -41,7 +38,7 @@ const sampleProducts = [
     category: 'Microwave',
     price: 6999,
     description: '20 Litre Solo Microwave Oven with 5 power levels and easy clean interior',
-    image_url: 'https://images.unsplash.com/photo-1585659722983-3a675dabf23d',
+    image_url: 'https://images.unsplash.com/photo-1585659722983-3a675dabf23d?w=400',
     stock: 20
   },
   {
@@ -49,7 +46,7 @@ const sampleProducts = [
     category: 'Water Purifier',
     price: 12999,
     description: 'RO + UV + UF Water Purifier with 7 Litre storage and mineral cartridge',
-    image_url: 'https://images.unsplash.com/photo-1594075592838-94190771aba0',
+    image_url: 'https://images.unsplash.com/photo-1594075592838-94190771aba0?w=400',
     stock: 15
   },
   {
@@ -57,7 +54,7 @@ const sampleProducts = [
     category: 'Kitchen Appliance',
     price: 9999,
     description: '4.1 Liter Digital Air Fryer with Rapid Air Technology for healthier cooking',
-    image_url: 'https://images.unsplash.com/photo-1585515320310-259814ba29d6',
+    image_url: 'https://images.unsplash.com/photo-1585515320310-259814ba29d6?w=400',
     stock: 18
   },
   {
@@ -65,7 +62,7 @@ const sampleProducts = [
     category: 'Cooler',
     price: 7499,
     description: '50 Litre Desert Air Cooler with powerful air throw and ice chamber',
-    image_url: 'https://images.unsplash.com/photo-1597040698744-dc2a0b4c2e19',
+    image_url: 'https://images.unsplash.com/photo-1597040698744-dc2a0b4c2e19?w=400',
     stock: 25
   },
   {
@@ -73,7 +70,7 @@ const sampleProducts = [
     category: 'Kitchen Appliance',
     price: 3499,
     description: '750 Watt Mixer Grinder with 3 Jars and stainless steel blades',
-    image_url: 'https://images.unsplash.com/photo-1570222094114-d054a817e56b',
+    image_url: 'https://images.unsplash.com/photo-1570222094114-d054a817e56b?w=400',
     stock: 30
   },
   {
@@ -81,7 +78,7 @@ const sampleProducts = [
     category: 'Fan',
     price: 1899,
     description: '1200mm High Speed Decorative Ceiling Fan with 3 years warranty',
-    image_url: 'https://images.unsplash.com/photo-1606428681134-69425b009e0a',
+    image_url: 'https://images.unsplash.com/photo-1606428681134-69425b009e0a?w=400',
     stock: 40
   },
   {
@@ -89,7 +86,7 @@ const sampleProducts = [
     category: 'Iron',
     price: 1299,
     description: 'Steam Iron 1000W with non-stick soleplate and vertical steam',
-    image_url: 'https://images.unsplash.com/photo-1574269909862-7e1d70bb8078',
+    image_url: 'https://images.unsplash.com/photo-1574269909862-7e1d70bb8078?w=400',
     stock: 35
   },
   {
@@ -97,45 +94,61 @@ const sampleProducts = [
     category: 'Kitchen Appliance',
     price: 2499,
     description: '2000W Induction Cooktop with automatic whistle counter and preset menu',
-    image_url: 'https://images.unsplash.com/photo-1585515320310-259814ba29d6',
+    image_url: 'https://images.unsplash.com/photo-1585515320310-259814ba29d6?w=400',
     stock: 22
   }
 ];
 
 const seedDatabase = async () => {
   try {
-    console.log('🌱 Starting database seeding...');
+    console.log('Starting database seeding...');
 
-    await connectDB();
+    // Clear existing data (order matters for FK constraints)
+    await db.execute('DELETE FROM order_items');
+    await db.execute('DELETE FROM orders');
+    await db.execute('DELETE FROM offline_sales');
+    await db.execute('DELETE FROM service_requests');
+    await db.execute('DELETE FROM otp_verifications');
+    await db.execute('DELETE FROM products');
+    await db.execute('DELETE FROM users');
+    console.log('Cleared existing data');
 
-    // Clear existing data
-    await User.deleteMany({});
-    await Product.deleteMany({});
-    console.log('✅ Cleared existing data');
+    // Reset auto-increment
+    await db.execute('ALTER TABLE users AUTO_INCREMENT = 1');
+    await db.execute('ALTER TABLE products AUTO_INCREMENT = 1');
 
     // Create admin user
-    const admin = await User.create({
-      phone: '+919876543210',
-      name: 'Admin User',
-      email: 'admin@suguna.com',
-      role: 'admin'
-    });
-    console.log(`✅ Admin user created: ${admin.phone}`);
+    const [adminResult] = await db.execute(
+      'INSERT INTO users (phone, name, email, role) VALUES (?, ?, ?, ?)',
+      ['+919876543210', 'Admin User', 'admin@suguna.com', 'admin']
+    );
+    console.log(`Admin user created: +919876543210 (ID: ${adminResult.insertId})`);
 
-    // Create sample products
-    await Product.insertMany(sampleProducts);
-    console.log(`✅ Successfully seeded ${sampleProducts.length} products`);
+    // Create sample customer
+    const [customerResult] = await db.execute(
+      'INSERT INTO users (phone, name, email, role) VALUES (?, ?, ?, ?)',
+      ['+919999999999', 'Test Customer', 'customer@test.com', 'customer']
+    );
+    console.log(`Test customer created: +919999999999 (ID: ${customerResult.insertId})`);
 
-    console.log('🎉 Database seeding completed successfully!');
-    console.log('');
-    console.log('📱 Test Credentials:');
+    // Insert products
+    for (const product of sampleProducts) {
+      await db.execute(
+        'INSERT INTO products (name, category, price, description, image_url, stock) VALUES (?, ?, ?, ?, ?, ?)',
+        [product.name, product.category, product.price, product.description, product.image_url, product.stock]
+      );
+    }
+    console.log(`Seeded ${sampleProducts.length} products`);
+
+    console.log('\nDatabase seeding completed!');
+    console.log('\nTest Credentials:');
     console.log('Admin Phone: +919876543210');
-    console.log('OTP: Any 6-digit code will be generated randomly');
-    console.log('');
+    console.log('Customer Phone: +919999999999');
+    console.log('OTP: Generated randomly (shown in dev mode response)');
     
     process.exit(0);
   } catch (error) {
-    console.error('❌ Seeding error:', error);
+    console.error('Seeding error:', error);
     process.exit(1);
   }
 };

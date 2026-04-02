@@ -1,4 +1,4 @@
-const db = require('./database');
+const db = require('./db');
 const fs = require('fs');
 const path = require('path');
 
@@ -19,9 +19,9 @@ const initializeDatabase = async () => {
       }
     }
 
-    console.log('✅ Database schema initialized successfully');
+    console.log('Database schema initialized successfully');
   } catch (error) {
-    console.error('❌ Database initialization error:', error.message);
+    console.error('Database initialization error:', error.message);
     throw error;
   }
 };
