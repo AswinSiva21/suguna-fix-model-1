@@ -24,12 +24,17 @@ const Login = () => {
     try {
       const response = await api.post('/api/auth/send-otp', { phone });
       
-      if (response.data.mock) {
-        setError('Development Mode: Use OTP 123456');
+      // Show the OTP that was generated
+      const generatedOTP = response.data.otp;
+      if (generatedOTP) {
+        setError(`✅ OTP Generated: ${generatedOTP} (Valid for 10 minutes)`);
+      } else if (response.data.mock) {
+        setError('Development Mode: Check console for OTP');
       } else {
         setError('OTP sent successfully to your phone!');
       }
       
+      console.log('📱 OTP Response:', response.data);
       setStep(2);
     } catch (err) {
       console.error('OTP Error:', err);
@@ -45,6 +50,7 @@ const Login = () => {
     setLoading(true);
 
     try {
+      console.log('Verifying OTP:', { phone, otp });
       const response = await api.post('/api/auth/verify-otp', {
         phone,
         otp,
@@ -52,6 +58,7 @@ const Login = () => {
         email: email || undefined,
       });
 
+      console.log('Verification Response:', response.data);
       login(response.data.user, response.data.token);
       
       if (response.data.user.role === 'admin') {
@@ -61,6 +68,7 @@ const Login = () => {
       }
     } catch (err) {
       console.error('Verify Error:', err);
+      console.error('Error Response:', err.response?.data);
       setError(err.response?.data?.error || err.message || 'Invalid OTP. Please try again.');
     } finally {
       setLoading(false);
