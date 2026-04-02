@@ -21,20 +21,24 @@ const BottomNav = () => {
   }
 
   return (
-    <div className="fixed bottom-0 w-full max-w-md bg-white border-t border-slate-200 flex justify-around items-center h-16 z-50 safe-bottom">
-      {navItems.map(({ path, icon: Icon, label, testId }) => (
-        <Link
-          key={path}
-          to={path}
-          data-testid={testId}
-          className={`flex flex-col items-center gap-1 py-2 px-4 transition-colors ${
-            isActive(path) ? 'text-blue-600' : 'text-slate-400 hover:text-slate-600'
-          }`}
-        >
-          <Icon size={22} strokeWidth={2} />
-          <span className="text-xs font-medium">{label}</span>
-        </Link>
-      ))}
+    <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 z-50 safe-bottom md:max-w-md md:mx-auto">
+      <div className="flex justify-around items-center h-16 px-2">
+        {navItems.map(({ path, icon: Icon, label, testId }) => (
+          <Link
+            key={path}
+            to={path}
+            data-testid={testId}
+            className={`flex flex-col items-center justify-center gap-1 py-2 px-3 sm:px-4 rounded-lg transition-all touch-target ${
+              isActive(path) 
+                ? 'text-blue-600 bg-blue-50' 
+                : 'text-slate-400 hover:text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            <Icon size={22} strokeWidth={isActive(path) ? 2.5 : 2} />
+            <span className="text-xs font-medium">{label}</span>
+          </Link>
+        ))}
+      </div>
     </div>
   );
 };

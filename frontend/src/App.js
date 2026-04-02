@@ -44,7 +44,7 @@ function AppRoutes() {
   const { user } = useAuth();
 
   return (
-    <div className="App max-w-md mx-auto min-h-screen bg-slate-50 relative">
+    <div className="App w-full min-h-screen bg-slate-50 relative">
       <Routes>
         <Route path="/login" element={user ? <Navigate to="/" /> : <Login />} />
         

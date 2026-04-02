@@ -76,11 +76,11 @@ const Login = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4">
-      <div className="max-w-md w-full bg-white rounded-2xl shadow-lg p-8">
-        <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-slate-900 mb-2">Suguna Appliances</h1>
-          <p className="text-slate-600">
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4 py-8">
+      <div className="max-w-md w-full bg-white rounded-2xl shadow-lg p-6 sm:p-8">
+        <div className="text-center mb-6 sm:mb-8">
+          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-2">Suguna Appliances</h1>
+          <p className="text-sm sm:text-base text-slate-600">
             {step === 1 ? 'Login or Register' : isNewUser ? 'Complete Registration' : 'Verify OTP'}
           </p>
         </div>
